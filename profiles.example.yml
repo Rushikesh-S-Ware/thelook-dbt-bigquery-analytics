@@ -1,0 +1,14 @@
+# Copy this to ~/.dbt/profiles.yml and fill in your GCP project id.
+# Auth: run `gcloud auth application-default login` first (oauth method).
+thelook_analytics:
+  target: dev
+  outputs:
+    dev:
+      type: bigquery
+      method: oauth
+      project: YOUR_GCP_PROJECT_ID # e.g. my-project-123456
+      dataset: dbt_thelook        # created in the US multi-region
+      location: US                # must match bigquery-public-data (US)
+      threads: 4
+      timeout_seconds: 300
+      priority: interactive

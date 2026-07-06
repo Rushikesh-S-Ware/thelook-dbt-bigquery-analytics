@@ -1,0 +1,19 @@
+version: 2
+
+models:
+  - name: int_order_items_enriched
+    description: >
+      Enriched order line items: one row per order item (one physical unit in
+      theLook, so line revenue = sale_price). Joins the order header, product
+      catalog, and customer onto the line-item grain so all marts derive from
+      one consistent, pre-joined base.
+    columns:
+      - name: order_item_id
+        description: Primary key (line-item grain preserved through the joins).
+        data_tests:
+          - unique
+          - not_null
+      - name: revenue
+        description: Line revenue = unit sale price (one unit per row).
+        data_tests:
+          - not_null

@@ -1,0 +1,29 @@
+name: "thelook_analytics"
+version: "1.0.0"
+
+# Must match the profile name in ~/.dbt/profiles.yml
+profile: "thelook_analytics"
+
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+models:
+  thelook_analytics:
+    staging:
+      # Staging models are lightweight renames/casts — views cost nothing to store
+      # and always reflect current source data.
+      +materialized: view
+    intermediate:
+      # Referenced only by marts; view keeps it a pure logical layer.
+      +materialized: view
+    marts:
+      # Marts are queried by BI tools — tables give fast, predictable reads.
+      +materialized: table

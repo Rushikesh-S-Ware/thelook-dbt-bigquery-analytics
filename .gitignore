@@ -1,0 +1,15 @@
+# Python
+.venv/
+__pycache__/
+
+# dbt artifacts
+target/
+dbt_packages/
+logs/
+
+# Local user config
+.user.yml
+
+# Credentials — never commit keys
+*.json
+!package-lock.json

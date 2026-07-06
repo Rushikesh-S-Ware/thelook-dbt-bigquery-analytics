@@ -1,0 +1,164 @@
+version: 2
+
+models:
+  - name: mart_revenue_daily
+    description: >
+      Daily revenue by product category — feeds the BI dashboard. GRAIN: one
+      row per (order_date, category). Cancelled and returned line items are
+      excluded (net merchandise revenue). AOV is per-category (an order
+      spanning categories counts once in each; do not sum AOV across rows).
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - order_date
+              - category
+    columns:
+      - name: order_date
+        description: Calendar date (part of the composite key).
+        data_tests:
+          - not_null
+      - name: category
+        description: Product category (part of the composite key).
+        data_tests:
+          - not_null
+      - name: revenue
+        description: Net revenue — sum of line sale prices, excluding cancelled/returned items.
+        data_tests:
+          - not_null
+      - name: order_count
+        description: Distinct orders touching this category on this date.
+      - name: units_sold
+        description: Line items (units) sold.
+      - name: avg_order_value
+        description: revenue / order_count for this date-category cell.
+
+  - name: mart_orders_daily
+    description: >
+      Daily order KPIs at order grain (one row per order_date): revenue, distinct
+      order_count, units, and AOV. order_count is additive across days, so
+      SUM(revenue)/SUM(order_count) gives the true blended AOV at any time grain —
+      which mart_revenue_daily cannot, because its per-category order counts
+      double-count multi-category orders.
+    columns:
+      - name: order_date
+        description: Primary key — one row per calendar date.
+        data_tests:
+          - unique
+          - not_null
+      - name: avg_order_value
+        description: revenue / distinct orders for the day (true daily AOV).
+        data_tests:
+          - not_null
+
+  - name: mart_top_products
+    description: >
+      Product leaderboard — one row per product with net revenue, gross profit,
+      and units sold (cancelled/returned and future-dated orders excluded).
+      Powers the "top products" chart in the dashboard.
+    columns:
+      - name: product_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: net_revenue
+        description: Sum of line revenue for sold (non-cancelled/returned) units.
+        data_tests:
+          - not_null
+
+  - name: dim_customers
+    description: >
+      Customer dimension: one row per registered user, combining profile
+      attributes with order behavior (first/most recent order, order count,
+      90-day activity flag).
+    columns:
+      - name: customer_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: first_order_date
+        description: Date of the customer's first order (any status). NULL if they never ordered.
+      - name: is_active
+        description: TRUE if the customer placed an order in the trailing 90 days.
+        data_tests:
+          - not_null
+
+  - name: dim_products
+    description: >
+      Product dimension: one row per catalog product with unit economics
+      (cost, retail price, margin, margin %).
+    columns:
+      - name: product_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: margin
+        description: retail_price - cost, per unit.
+      - name: margin_pct
+        description: Margin as a share of retail price (NULL-safe divide).
+
+  - name: fct_orders
+    description: >
+      Order line-item fact. GRAIN: one row per order item (= one unit sold in
+      theLook, so revenue = unit sale price). Incremental (MERGE on
+      order_item_id) with a 3-day lookback window, partitioned by order_date.
+      Foreign keys to dim_customers, dim_products, and dim_dates.
+    columns:
+      - name: order_item_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: order_id
+        description: Degenerate dimension — parent order id.
+        data_tests:
+          - not_null
+      - name: customer_id
+        description: FK to dim_customers.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customers')
+                field: customer_id
+      - name: product_id
+        description: FK to dim_products.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_products')
+                field: product_id
+      - name: order_date
+        description: FK to dim_dates.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_dates')
+                field: date_day
+      - name: order_item_status
+        description: Line-level lifecycle status (drives revenue recognition downstream).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["processing", "shipped", "complete", "cancelled", "returned"]
+      - name: revenue
+        description: Line revenue (unit sale price, NUMERIC).
+        data_tests:
+          - not_null
+
+  - name: dim_dates
+    description: >
+      Calendar date spine from 2019-01-01 (before the first order) to 30 days
+      past today (theLook pre-generates near-future orders). Built with
+      dbt_utils.date_spine.
+    columns:
+      - name: date_day
+        description: Primary key — one row per calendar date.
+        data_tests:
+          - unique
+          - not_null

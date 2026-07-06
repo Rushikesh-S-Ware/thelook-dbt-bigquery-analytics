@@ -1,0 +1,47 @@
+version: 2
+
+sources:
+  - name: thelook_ecommerce
+    description: >
+      theLook eCommerce — a synthetic online fashion retailer published by Google
+      as a BigQuery public dataset. Mirrors a typical Shopify/ShipHero-style stack:
+      customers, orders, order line items, product catalog, and inventory/fulfillment.
+      The dataset is continuously regenerated, so row counts and max timestamps move.
+    database: bigquery-public-data
+    schema: thelook_ecommerce
+
+    tables:
+      - name: orders
+        description: One row per order (header level). Line-item detail lives in order_items.
+        config:
+          loaded_at_field: created_at
+          freshness:
+            warn_after: { count: 24, period: hour }
+            error_after: { count: 168, period: hour }
+
+      - name: order_items
+        description: >
+          One row per order line item — the finest transactional grain.
+          Carries sale_price (per unit) and per-line fulfillment status.
+        config:
+          loaded_at_field: created_at
+          freshness:
+            warn_after: { count: 24, period: hour }
+            error_after: { count: 168, period: hour }
+
+      - name: products
+        description: Product catalog — one row per SKU with cost, retail price, category, brand.
+
+      - name: users
+        description: Registered customers — one row per user with demographics and location.
+
+      - name: inventory_items
+        description: >
+          One row per physical inventory unit. created_at = received into inventory,
+          sold_at = sold (NULL if still on hand).
+
+      - name: distribution_centers
+        description: The 10 fulfillment centers products ship from. Declared for lineage completeness.
+
+      - name: events
+        description: Web clickstream events. Declared for lineage completeness; not modeled yet.
